@@ -124,6 +124,10 @@ export default function Settings(){
         </button>
        ))}
       </div>
+      <label className="row" style={{alignItems:'center',gap:8,cursor:'pointer',marginTop:12}}>
+       <input type="checkbox" checked={!!s.profile.calm} onChange={e=>P('calm',e.target.checked)}/>
+       <span className="sub">🧘 {t('calmMode')}</span>
+      </label>
       <input className="in" style={{marginTop:12}} placeholder={t('namePh')} value={s.profile.name} onChange={e=>P('name',e.target.value)}/>
       <div className="sub" style={{marginBottom:6}}>{t('tradition')}</div>
       <select className="in" value={s.profile.sampradaya||'rv'} onChange={e=>changeTradition(e.target.value)}>
@@ -171,10 +175,12 @@ export default function Settings(){
         </button>
        )}
       </div>
-      <label className="row" style={{alignItems:'center',gap:8,cursor:'pointer',marginBottom:8}}>
+      <label className="row" style={{alignItems:'center',gap:8,cursor:'pointer',marginBottom:10}}>
        <input type="checkbox" checked={!!rem.hourly} onChange={e=>setRem({hourly:e.target.checked})}/>
        <span className="sub">{t('hourlyNudge')}</span>
       </label>
+      <div className="sub" style={{marginBottom:4}}>{t('amritvelaTime')}</div>
+      <input className="in" type="time" value={rem.amritvela||'05:00'} onChange={e=>setRem({amritvela:e.target.value})}/>
       <div className="sub">{t('notifNote')}</div>
      </div>
     </div>

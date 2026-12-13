@@ -17,6 +17,14 @@ export const mondayOf=t=>{const d=new Date(sod(t));d.setDate(d.getDate()-((d.get
 export const wdi=t=>(new Date(t).getDay()+6)%7;
 export const countIn=(rs,a,b)=>{let c=0;for(const r of rs)if(r.ts>=a&&r.ts<b)c++;return c};
 
+export function calcTotalBeads(rounds,mantras=[]){
+ const map={};
+ for(const m of mantras)map[m.id]=m.beads||108;
+ let total=0;
+ for(const r of rounds)total+=map[r.m]||108;
+ return total;
+}
+
 export function calcStreak(rounds,dayTargets,now=Date.now()){
  const dm={};
  for(const r of rounds){const k=dkey(r.ts);dm[k]=(dm[k]||0)+1}
@@ -143,7 +151,7 @@ export function parseV1Import(v1Data,activeMantraId='rv'){
 }
 
 const base={
- profile:{name:'',lang:'en',theme:'dark',sampradaya:'rv',showEkadashi:true,showAshtayam:true,heroOpen:false,onboarded:false},
+ profile:{name:'',lang:'en',theme:'dark',sampradaya:'rv',showEkadashi:true,showAshtayam:true,heroOpen:false,calm:false,onboarded:false},
  mantras:[],
  active:null,
  target:10,
@@ -158,15 +166,16 @@ const base={
  satsangLog:[],
  wakeLog:{},
  ekadashiLog:{},
+ sankalp:{title:'',target:0,startTs:0,endDate:''},
  reminders:{enabled:false,hourly:true,amritvela:'05:00'},
- voice:{mode:'tap',sensitivity:35,cooldown:900,bell:true,tick:true,haptic:true,speechMatch:false,keywords:''},
+ voice:{mode:'tap',sensitivity:35,cooldown:900,bell:true,tick:true,haptic:true,drone:false,speechMatch:false,keywords:''},
  rounds:[],
  deleted:[],
  settingsAt:0,
  bead:0
 };
 
-const BLOB=['profile','mantras','active','target','dayTargets','wake','sleep','tasks','log','notes','granths','ashtayam','satsangLog','wakeLog','ekadashiLog','reminders','voice'];
+const BLOB=['profile','mantras','active','target','dayTargets','wake','sleep','tasks','log','notes','granths','ashtayam','satsangLog','wakeLog','ekadashiLog','sankalp','reminders','voice'];
 
 export const useStore=create(persist((set,get)=>({...base,
  patch:p=>{set(typeof p==='function'?p(get()):p);set({settingsAt:Date.now()});sync.soon()},
@@ -186,6 +195,12 @@ export const useStore=create(persist((set,get)=>({...base,
    const added=Array.from({length:n},(_,i)=>({id:uid(),ts:ts+i,m,s:0}));
    return {rounds:[...s.rounds,...added].sort((a,b)=>a.ts-b.ts)};
   });
+  sync.soon();
+ },
+ deleteRoundById(id){
+  const s=get(),r=s.rounds.find(x=>x.id===id);
+  if(!r)return;
+  set({rounds:s.rounds.filter(x=>x.id!==id),deleted:r.s?[...s.deleted,r.id]:s.deleted});
   sync.soon();
  },
  undo(){
@@ -313,6 +328,7 @@ const T={
   importV1:'Import from v1 (old version)',importV1Desc:'Bring over rounds, tasks & notes from the previous tracker',
   importOk:'Imported rounds from v1!',importNone:'No v1 data found for this account.',
   reminders:'Reminders (Browser / PWA)',enableNotif:'Enable Notifications',hourlyNudge:'Hourly target nudge (wake–sleep)',
+  amritvelaTime:'Daily morning reminder time',
   testNotif:'Send test notification',notifNote:'Works while app is open/installed; background push needs server setup.',
   logPast:'Log past',logPastTitle:'Log Missed Rounds',date:'Date',hour:'Hour',count:'Rounds',
   exitMalaQ:'Exit mid-round?',keepGoing:'Keep chanting',exit:'Exit',
@@ -320,7 +336,11 @@ const T={
   privacy:'Privacy Policy',privacyTitle:'Privacy & Data Promise',
   privacyBody:'100% free, zero ads, and never sold. Your chanting rounds and reflections belong solely to you. Cloud sync uses row-level security (only your account can access your rows). You can export a JSON backup or delete your cloud data anytime.',
   featToggles:'Optional Tradition Features',showEk:'Show Ekadashi Calendar & Reminders',showAsh:'Show Ashtayam Seva (8-slot tracker)',
-  beadCount:'Beads per round',showPhoto:'Show photo',hidePhoto:'Hide photo'
+  calmMode:'Calm Mode (pause petals & pulse)',
+  beadCount:'Beads per round',showPhoto:'Show photo',hidePhoto:'Hide photo',
+  totalNaam:'mantras chanted',sankalp:'Sankalp (Resolution)',setSankalp:'Set Sankalp',sankalpTitlePh:'Goal (e.g. 40-day Chanting)',
+  sankalpTargetPh:'Target rounds',sankalpEnd:'Target date',perDayNeeded:'/day needed',
+  todayLog:'Today\'s log',noRoundsToday:'No rounds logged today yet.'
  },
  hi:{
   greet:'नमस्ते',hello:'स्वागत है',namePh:'आपका नाम',next:'आगे',back:'पीछे',finish:'साधना शुरू करें',
@@ -351,6 +371,7 @@ const T={
   importV1:'v1 (पुराने संस्करण) से डेटा लाएँ',importV1Desc:'पिछले ट्रैकर से माला, साधना और नोट्स इम्पोर्ट करें',
   importOk:'v1 से माला इम्पोर्ट हो गईं!',importNone:'इस खाते के लिए कोई v1 डेटा नहीं मिला।',
   reminders:'रिमाइंडर (ब्राउज़र / PWA)',enableNotif:'नोटिफिकेशन चालू करें',hourlyNudge:'प्रति घंटा लक्ष्य रिमाइंडर',
+  amritvelaTime:'सुबह का दैनिक रिमाइंडर समय',
   testNotif:'टेस्ट नोटिफिकेशन भेजें',notifNote:'ऐप खुला/इंस्टॉल होने पर काम करता है; बैकग्राउंड पुश के लिए सर्वर सेटअप चाहिए।',
   logPast:'पिछला जोड़ें',logPastTitle:'छूटी हुई माला जोड़ें',date:'तारीख',hour:'घंटा',count:'माला संख्या',
   exitMalaQ:'माला बीच में बंद करें?',keepGoing:'जप जारी रखें',exit:'बाहर निकलें',
@@ -358,7 +379,11 @@ const T={
   privacy:'गोपनीयता नीति',privacyTitle:'गोपनीयता व डेटा वादा',
   privacyBody:'100% मुफ़्त, बिना विज्ञापन, और डेटा कभी बेचा नहीं जाता। आपकी माला और नोट्स केवल आपके हैं। क्लाउड सिंक में Row-Level Security है। आप कभी भी JSON बैकअप ले सकते हैं या क्लाउड डेटा हटा सकते हैं।',
   featToggles:'वैकल्पिक परंपरा सुविधाएँ',showEk:'एकादशी कैलेंडर दिखाएँ',showAsh:'अष्टयाम सेवा (8 पहर) दिखाएँ',
-  beadCount:'प्रति माला मनके',showPhoto:'फ़ोटो दिखाएँ',hidePhoto:'फ़ोटो छुपाएँ'
+  calmMode:'शांत मोड (एनीमेशन कम करें)',
+  beadCount:'प्रति माला मनके',showPhoto:'फ़ोटो दिखाएँ',hidePhoto:'फ़ोटो छुपाएँ',
+  totalNaam:'नाम / मंत्र जपे गए',sankalp:'संकल्प (लक्ष्य)',setSankalp:'संकल्प सेट करें',sankalpTitlePh:'लक्ष्य (जैसे 40 दिन जप)',
+  sankalpTargetPh:'कुल माला लक्ष्य',sankalpEnd:'अंतिम तिथि',perDayNeeded:'/दिन आवश्यक',
+  todayLog:'आज की मालाएँ',noRoundsToday:'आज अभी कोई माला दर्ज नहीं हुई है।'
  }
 };
 

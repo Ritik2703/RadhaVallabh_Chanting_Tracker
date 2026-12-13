@@ -1,8 +1,9 @@
 import {Suspense,lazy,useEffect,useState} from 'react';
 import {motion,AnimatePresence} from 'framer-motion';
-import {useStore,useUI,useT,useNow,sync,sb,countIn,soh,sod,mondayOf,wdi,calcStreak,getTradition,PRESETS,toast} from './lib.js';
+import {useStore,useUI,useT,useNow,sync,sb,countIn,soh,sod,mondayOf,wdi,calcStreak,calcTotalBeads,getTradition,PRESETS,toast} from './lib.js';
 import {Ring,boom} from './ui.jsx';
 import {getNextEkadashi,isoDate} from './panchang.js';
+import {getDailyVerse} from './verses.js';
 
 const Onboard=lazy(()=>import('./Onboard.jsx'));
 const Auth=lazy(()=>import('./Onboard.jsx').then(m=>({default:m.Auth})));
@@ -20,14 +21,20 @@ function Home(){
 
  const [pastOpen,setPastOpen]=useState(false);
  const [pastForm,setPastForm]=useState({date:isoDate(now),hour:new Date(now).getHours(),count:5,mantra:m.id});
+ const [todayOpen,setTodayOpen]=useState(false);
+ const [sankalpOpen,setSankalpOpen]=useState(false);
+ const sk=s.sankalp||{title:'',target:0,startTs:0,endDate:''};
+ const [skForm,setSkForm]=useState({title:sk.title||'',target:sk.target||1008,endDate:sk.endDate||''});
 
  const h0=soh(now),hc=countIn(s.rounds,h0,h0+36e5),hr=new Date(now).getHours(),act=hr>=s.wake&&hr<s.sleep;
  const minLeft=60-new Date(now).getMinutes();
  const pc=countIn(s.rounds,h0-36e5,h0),pAct=((hr+23)%24)>=s.wake&&((hr+23)%24)<s.sleep;
  const d0=sod(now),td=countIn(s.rounds,d0,d0+864e5),dt=s.dayTargets[wdi(now)],wk=countIn(s.rounds,mondayOf(now),now+1);
  const st=calcStreak(s.rounds,s.dayTargets,now);
+ const totalNaam=calcTotalBeads(s.rounds,s.mantras);
  const showEk=s.profile.showEkadashi??tr.showEkadashi;
  const ek=showEk?getNextEkadashi(now):null;
+ const verse=getDailyVerse(tr.id,now);
 
  const tap=(n=1)=>{
   s.addRound(n);
@@ -38,7 +45,7 @@ function Home(){
 
  useEffect(()=>{
   const k=e=>{
-   if(e.code==='Space'&&!/INPUT|TEXTAREA|BUTTON|SELECT/.test(e.target.tagName)&&!useUI.getState().jaap&&!pastOpen){
+   if(e.code==='Space'&&!/INPUT|TEXTAREA|BUTTON|SELECT/.test(e.target.tagName)&&!useUI.getState().jaap&&!pastOpen&&!todayOpen&&!sankalpOpen){
     e.preventDefault();tap(1);
    }
   };
@@ -53,12 +60,27 @@ function Home(){
  const syncDot=!ui.user?'#94a3b8':ui.status==='error'?'#ff3d81':hasUnsynced?'#ffc23d':'#19e3c4';
  const heroOpen=!!s.profile.heroOpen;
 
+ // Sankalp progress
+ const skActive=sk.target>0;
+ const skDone=skActive?s.rounds.filter(r=>r.ts>=(sk.startTs||0)).length:0;
+ const skPct=skActive?Math.min(100,Math.round(skDone/sk.target*100)):0;
+ const skDaysLeft=skActive&&sk.endDate?Math.max(1,Math.ceil((new Date(sk.endDate+'T23:59:59').getTime()-now)/864e5)):0;
+ const skPerDay=skActive&&skDaysLeft>0&&skDone<sk.target?Math.ceil((sk.target-skDone)/skDaysLeft):0;
+
+ const todayRounds=s.rounds.filter(r=>r.ts>=d0&&r.ts<d0+864e5).slice().reverse();
+
  const savePast=()=>{
   const ts=new Date(`${pastForm.date}T${String(pastForm.hour).padStart(2,'0')}:15:00`).getTime();
   if(!isFinite(ts))return;
   s.addRoundAt(ts,Math.max(1,Math.min(200,+pastForm.count||1)),pastForm.mantra||m.id);
   setPastOpen(false);
   toast(`✓ +${pastForm.count}`);
+ };
+
+ const saveSankalp=()=>{
+  s.patch({sankalp:{title:skForm.title.trim()||t('sankalp'),target:Math.max(0,+skForm.target||0),startTs:sk.startTs||Date.now(),endDate:skForm.endDate}});
+  setSankalpOpen(false);
+  toast('✓ '+t('sankalp'));
  };
 
  return (
@@ -154,9 +176,33 @@ function Home(){
      </div>
 
      <div className="card row">
-      <div className="stat"><div className="h">{t('today')}</div><b>{td}</b></div>
+      <div className="stat" style={{cursor:'pointer'}} onClick={()=>setTodayOpen(true)} title={t('todayLog')}>
+       <div className="h">{t('today')} ▾</div><b>{td}</b>
+      </div>
       <div className="stat"><div className="h">{t('week')}</div><b>{wk}</b></div>
-      <div className="stat"><div className="h">{t('life')}</div><b>{s.rounds.length}</b></div>
+      <div className="stat">
+       <div className="h">{t('life')}</div>
+       <b>{s.rounds.length}</b>
+       <div className="sub" style={{fontSize:11}}>{totalNaam.toLocaleString()} {t('totalNaam')}</div>
+      </div>
+     </div>
+
+     <div className="card" style={{cursor:'pointer'}} onClick={()=>{setSkForm({title:sk.title||'',target:sk.target||1008,endDate:sk.endDate||''});setSankalpOpen(true)}}>
+      <div className="row" style={{justifyContent:'space-between',alignItems:'center'}}>
+       <div className="h" style={{margin:0}}>🎯 {skActive?(sk.title||t('sankalp')):t('sankalp')}</div>
+       <span className="sub">{skActive?`${skDone}/${sk.target} (${skPct}%)`:t('setSankalp')+' →'}</span>
+      </div>
+      {skActive&&(
+       <>
+        <div className="bar" style={{marginTop:8}}><i style={{width:skPct+'%',background:skPct>=100?'var(--ok)':'var(--grad)'}}/></div>
+        {skPerDay>0&&<div className="sub" style={{marginTop:6}}>{skDaysLeft}d · {skPerDay}{t('perDayNeeded')}</div>}
+       </>
+      )}
+     </div>
+
+     <div className="card" style={{padding:'13px 16px'}}>
+      <div style={{fontSize:14,lineHeight:1.45,fontStyle:'italic'}}>“{verse.text}”</div>
+      <div className="sub" style={{marginTop:4,fontSize:12}}>— {verse.source}</div>
      </div>
 
      {ek&&ek.daysLeft<=3&&(
@@ -205,6 +251,49 @@ function Home(){
      </div>
     </div>
    )}
+
+   {todayOpen&&(
+    <div className="modal-bg" onClick={()=>setTodayOpen(false)}>
+     <div className="card" style={{width:'min(390px,94vw)',maxHeight:'75vh',overflowY:'auto'}} onClick={e=>e.stopPropagation()}>
+      <div className="row" style={{justifyContent:'space-between',alignItems:'center',marginBottom:10}}>
+       <div className="hi" style={{fontSize:18}}>📋 {t('todayLog')} ({todayRounds.length})</div>
+       <button className="chip" style={{flex:'none'}} onClick={()=>setTodayOpen(false)}>✕</button>
+      </div>
+      {todayRounds.length===0?<div className="sub">{t('noRoundsToday')}</div>:(
+       todayRounds.map(r=>{
+        const rm=s.mantras.find(x=>x.id===r.m);
+        return (
+         <div key={r.id} className="row" style={{justifyContent:'space-between',alignItems:'center',padding:'8px 0',borderTop:'1px solid var(--bd)'}}>
+          <div>
+           <span style={{fontWeight:600}}>{rm?rm.name:'Round'}</span>
+           <span className="sub" style={{marginLeft:8}}>{new Date(r.ts).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</span>
+          </div>
+          <button className="chip" style={{flex:'none',padding:'4px 10px'}} onClick={()=>s.deleteRoundById(r.id)}>✕</button>
+         </div>
+        );
+       })
+      )}
+     </div>
+    </div>
+   )}
+
+   {sankalpOpen&&(
+    <div className="modal-bg" onClick={()=>setSankalpOpen(false)}>
+     <div className="card" style={{width:'min(380px,94vw)'}} onClick={e=>e.stopPropagation()}>
+      <div className="hi" style={{fontSize:19,marginBottom:12}}>🎯 {t('sankalp')}</div>
+      <input className="in" placeholder={t('sankalpTitlePh')} value={skForm.title} onChange={e=>setSkForm({...skForm,title:e.target.value})}/>
+      <div className="sub">{t('sankalpTargetPh')}</div>
+      <input className="in" type="number" min="0" value={skForm.target} onChange={e=>setSkForm({...skForm,target:+e.target.value})}/>
+      <div className="sub">{t('sankalpEnd')}</div>
+      <input className="in" type="date" value={skForm.endDate} onChange={e=>setSkForm({...skForm,endDate:e.target.value})}/>
+      <div className="row">
+       {skActive&&<button className="btn g" onClick={()=>{s.patch({sankalp:{title:'',target:0,startTs:0,endDate:''}});setSankalpOpen(false)}}>Clear</button>}
+       <button className="btn g" onClick={()=>setSankalpOpen(false)}>{t('cancel')}</button>
+       <button className="btn" onClick={saveSankalp}>{t('save')}</button>
+      </div>
+     </div>
+    </div>
+   )}
   </>
  );
 }
@@ -216,7 +305,8 @@ export default function App(){
 
  useEffect(()=>{
   document.documentElement.dataset.theme=s.profile.theme||'dark';
- },[s.profile.theme]);
+  document.documentElement.dataset.calm=s.profile.calm?'true':'false';
+ },[s.profile.theme,s.profile.calm]);
 
  useEffect(()=>{
   sb.auth.getSession().then(({data})=>{
@@ -239,24 +329,30 @@ export default function App(){
  },[]);
 
  useEffect(()=>{
-  let lastHr=-1;
+  let lastHr=-1,lastAmrit='';
   const iv=setInterval(()=>{
    const st=useStore.getState();
-   if(!st.reminders?.enabled||!st.reminders?.hourly)return;
+   if(!st.reminders?.enabled)return;
    if(typeof Notification==='undefined'||Notification.permission!=='granted')return;
    const now=Date.now(),d=new Date(now),hr=d.getHours(),min=d.getMinutes();
-   if(hr>=st.wake&&hr<st.sleep&&min>=45&&lastHr!==hr){
+   const hhmm=`${String(hr).padStart(2,'0')}:${String(min).padStart(2,'0')}`;
+   const day=isoDate(now);
+   if(st.reminders.amritvela&&hhmm===st.reminders.amritvela&&lastAmrit!==day){
+    lastAmrit=day;
+    new Notification('🌅 Jaap & Practice',{body:'Time for your morning practice 🙏'});
+   }
+   if(st.reminders.hourly&&hr>=st.wake&&hr<st.sleep&&min>=45&&lastHr!==hr){
     const h0=soh(now),hc=countIn(st.rounds,h0,h0+36e5);
     if(hc<st.target){
      lastHr=hr;
-     new Notification('🪷 Jaap & Sadhana',{body:`${st.target-hc} rounds left for this hour`});
+     new Notification('🪷 Jaap & Practice',{body:`${st.target-hc} rounds left for this hour`});
     }
    }
-  },60000);
+  },30000);
   return()=>clearInterval(iv);
  },[]);
 
- const petals=Array.from({length:10},(_,i)=>(
+ const petals=s.profile.calm?null:Array.from({length:10},(_,i)=>(
   <span key={i} className="petal" style={{left:(i*10+3)+'%',animationDuration:(16+i*2.3)+'s',animationDelay:-(i*3)+'s'}}/>
  ));
 

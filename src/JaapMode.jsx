@@ -43,12 +43,17 @@ function bellSound(){
  }catch(e){}
 }
 
+function fmtDur(sec){
+ const m=Math.floor(sec/60),s=sec%60;
+ return `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+}
+
 export default function JaapMode(){
  const s=useStore(),t=useT(),wl=useRef(null);
  const m=s.mantras.find(x=>x.id===s.active)||s.mantras[0]||PRESETS[0];
  const N=Math.max(1,m?.beads||108);
  const b=Math.min(N-1,s.bead||0);
- const v={mode:'tap',sensitivity:35,cooldown:900,bell:true,tick:true,haptic:true,speechMatch:false,keywords:'',...(s.voice||{})};
+ const v={mode:'tap',sensitivity:35,cooldown:900,bell:true,tick:true,haptic:true,drone:false,speechMatch:false,keywords:'',...(s.voice||{})};
 
  const [paused,setPaused]=useState(false);
  const [lvl,setLvl]=useState(0);
@@ -57,11 +62,15 @@ export default function JaapMode(){
  const [micErr,setMicErr]=useState('');
  const [heard,setHeard]=useState('');
  const [confirmExit,setConfirmExit]=useState(false);
+ const [dim,setDim]=useState(false);
+ const [elapsed,setElapsed]=useState(0);
+ const [sessRounds,setSessRounds]=useState(0);
 
  const lastTrigger=useRef(0);
  const speakingRef=useRef(false);
  const calSamples=useRef([]);
  const calUntil=useRef(0);
+ const sessionStart=useRef(Date.now());
 
  const setVoice=patch=>s.patch(st=>({voice:{...(st.voice||v),...patch}}));
 
@@ -72,6 +81,7 @@ export default function JaapMode(){
   if(n>=N){
    useStore.setState({bead:0});
    st.addRound(1);
+   setSessRounds(r=>r+1);
    if(v.bell)bellSound();
    if(v.haptic&&navigator.vibrate)navigator.vibrate([60,40,60]);
    const h=soh(Date.now()),c=countIn(useStore.getState().rounds,h,h+36e5);
@@ -96,6 +106,42 @@ export default function JaapMode(){
   calUntil.current=Date.now()+1200;
   setCalibrating(true);
  };
+
+ // Session timer
+ useEffect(()=>{
+  const iv=setInterval(()=>setElapsed(Math.floor((Date.now()-sessionStart.current)/1000)),1000);
+  return()=>clearInterval(iv);
+ },[]);
+
+ // Soft Tanpura / Om drone (Sa-Pa-Sa harmonic hum)
+ useEffect(()=>{
+  if(!v.drone)return;
+  const A=getCtx();if(!A)return;
+  const filter=A.createBiquadFilter();
+  filter.type='lowpass';
+  filter.frequency.value=420;
+  const master=A.createGain();
+  master.gain.setValueAtTime(0.001,A.currentTime);
+  master.gain.exponentialRampToValueAtTime(0.032,A.currentTime+1.2);
+  filter.connect(master);
+  master.connect(A.destination);
+  const oscs=[
+   [130.81,'triangle',0.5],
+   [196.00,'sine',0.35],
+   [261.63,'sine',0.25]
+  ].map(([freq,type,vol])=>{
+   const o=A.createOscillator(),g=A.createGain();
+   o.type=type;o.frequency.value=freq;g.gain.value=vol;
+   o.connect(g);g.connect(filter);o.start();
+   return o;
+  });
+  return()=>{
+   try{
+    master.gain.exponentialRampToValueAtTime(0.0001,A.currentTime+0.3);
+    setTimeout(()=>oscs.forEach(o=>{try{o.stop();o.disconnect()}catch(e){}}),350);
+   }catch(e){}
+  };
+ },[v.drone]);
 
  useEffect(()=>{
   try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(l=>wl.current=l).catch(()=>{})}catch(e){}
@@ -204,14 +250,16 @@ export default function JaapMode(){
  const R=128;
  const todayCount=s.rounds.filter(r=>r.ts>=sod(Date.now())).length;
  const effectiveThresh=Math.max(v.sensitivity,noiseFloor+12);
+ const avgPace=sessRounds>0?Math.round(elapsed/sessRounds):0;
 
  return (
-  <div className="over" onClick={bead}>
+  <div className={'over'+(dim?' dim':'')} onClick={bead}>
    <div className="mala-top" onClick={e=>e.stopPropagation()}>
-    <div className="row" style={{gap:6,flex:'none'}}>
-     <button className={'chip'+(v.tick?' on':'')} onClick={()=>setVoice({tick:!v.tick})} title="Bead tick">🪵</button>
-     <button className={'chip'+(v.bell?' on':'')} onClick={()=>setVoice({bell:!v.bell})} title="Bell">🔔</button>
-     <button className={'chip'+(v.haptic?' on':'')} onClick={()=>setVoice({haptic:!v.haptic})} title="Vibrate">📳</button>
+    <div className="row" style={{gap:5,flex:'none'}}>
+     <button className={'chip'+(v.tick?' on':'')} style={{padding:'7px 10px'}} onClick={()=>setVoice({tick:!v.tick})} title="Bead tick">🪵</button>
+     <button className={'chip'+(v.bell?' on':'')} style={{padding:'7px 10px'}} onClick={()=>setVoice({bell:!v.bell})} title="Bell">🔔</button>
+     <button className={'chip'+(v.drone?' on':'')} style={{padding:'7px 10px'}} onClick={()=>setVoice({drone:!v.drone})} title="Tanpura drone">🎶</button>
+     <button className={'chip'+(dim?' on':'')} style={{padding:'7px 10px'}} onClick={()=>setDim(!dim)} title="Night Dim">🌙</button>
     </div>
     <div className="seg" style={{margin:0}}>
      {[['tap',t('tapMode')],['mic','🎙 '+t('micMode')],['speech','🗣 '+t('speechMode')]].map(([id,lbl])=>(
@@ -221,7 +269,7 @@ export default function JaapMode(){
     <button className="chip" onClick={requestClose} aria-label="Close">✕</button>
    </div>
 
-   <div style={{position:'relative',width:'min(320px,82vw)',aspectRatio:'1'}}>
+   <div style={{position:'relative',width:'min(315px,80vw)',aspectRatio:'1'}}>
     <svg viewBox="0 0 320 320" style={{width:'100%',height:'100%'}}>
      {Array.from({length:N},(_,i)=>{
       const a=i/N*2*Math.PI-Math.PI/2;
@@ -240,16 +288,17 @@ export default function JaapMode(){
      })}
     </svg>
     <div className="ringin">
-     <div className="big" style={{fontSize:'clamp(52px,14vw,80px)'}}>{b}</div>
+     <div className="big" style={{fontSize:'clamp(52px,14vw,78px)'}}>{b}</div>
      <div className="sub">/ {N} {t('beads')}</div>
-     <div style={{marginTop:4}} className="sub">× {todayCount} {t('today').toLowerCase()}</div>
+     <div style={{marginTop:4}} className="sub">× {todayCount} {t('today').toLowerCase()} · ⏱ {fmtDur(elapsed)}{avgPace>0?` (~${fmtDur(avgPace)}/rd)`:''}</div>
     </div>
    </div>
 
    <div className="mantra" style={{marginTop:10}}>{m&&m.text}</div>
 
-   <div className="row" style={{justifyContent:'center',marginTop:10}} onClick={e=>e.stopPropagation()}>
+   <div className="row" style={{justifyContent:'center',marginTop:10,gap:8}} onClick={e=>e.stopPropagation()}>
     <button className="chip" style={{flex:'none'}} disabled={b===0} onClick={undoBead}>↩ -1</button>
+    <button className={'chip'+(v.haptic?' on':'')} style={{flex:'none'}} onClick={()=>setVoice({haptic:!v.haptic})}>📳</button>
    </div>
 
    {v.mode!=='tap'?(
