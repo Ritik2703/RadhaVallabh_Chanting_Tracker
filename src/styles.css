@@ -144,3 +144,8 @@ select.in option{color:#222}
 [data-calm=true] .blob,[data-calm=true] .orb{animation:none!important}
 .over.dim>*:not(.mala-top){opacity:.26;transition:opacity .25s}
 .over.dim .mala-top{opacity:.45;transition:opacity .25s}
+
+.shloka-top{padding:12px 16px;border-left:3px solid var(--gold);background:linear-gradient(135deg,var(--card),rgba(255,194,61,.07))}
+.shloka-box{padding:10px 12px;border-radius:14px;background:var(--in-bg);border-left:3px solid var(--saf)}
+.shloka-txt{font-family:'Tiro Devanagari Hindi',Outfit,serif;font-size:14.5px;line-height:1.5;font-weight:500}
+@media(max-width:420px){.nav button{padding:8px 1px;font-size:10px}.nav button span.e{font-size:17px}}

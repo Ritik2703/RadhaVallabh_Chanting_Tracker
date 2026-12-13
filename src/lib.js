@@ -340,7 +340,7 @@ const T={
   beadCount:'Beads per round',showPhoto:'Show photo',hidePhoto:'Hide photo',
   totalNaam:'mantras chanted',sankalp:'Sankalp (Resolution)',setSankalp:'Set Sankalp',sankalpTitlePh:'Goal (e.g. 40-day Chanting)',
   sankalpTargetPh:'Target rounds',sankalpEnd:'Target date',perDayNeeded:'/day needed',
-  todayLog:'Today\'s log',noRoundsToday:'No rounds logged today yet.'
+  todayLog:'Today\'s log',noRoundsToday:'No rounds logged today yet.',sants:'Sants',santsSub:'Naam-Premi Saints & Wisdom',searchSants:'Search saint, region or shloka…'
  },
  hi:{
   greet:'नमस्ते',hello:'स्वागत है',namePh:'आपका नाम',next:'आगे',back:'पीछे',finish:'साधना शुरू करें',
@@ -383,7 +383,7 @@ const T={
   beadCount:'प्रति माला मनके',showPhoto:'फ़ोटो दिखाएँ',hidePhoto:'फ़ोटो छुपाएँ',
   totalNaam:'नाम / मंत्र जपे गए',sankalp:'संकल्प (लक्ष्य)',setSankalp:'संकल्प सेट करें',sankalpTitlePh:'लक्ष्य (जैसे 40 दिन जप)',
   sankalpTargetPh:'कुल माला लक्ष्य',sankalpEnd:'अंतिम तिथि',perDayNeeded:'/दिन आवश्यक',
-  todayLog:'आज की मालाएँ',noRoundsToday:'आज अभी कोई माला दर्ज नहीं हुई है।'
+  todayLog:'आज की मालाएँ',noRoundsToday:'आज अभी कोई माला दर्ज नहीं हुई है।',sants:'संत वाणी',santsSub:'नाम-प्रेमी संत, परिचय व प्रसिद्ध श्लोक',searchSants:'संत, क्षेत्र या श्लोक खोजें…'
  }
 };
 

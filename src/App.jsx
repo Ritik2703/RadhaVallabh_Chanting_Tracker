@@ -1,6 +1,6 @@
 import {Suspense,lazy,useEffect,useState} from 'react';
 import {motion,AnimatePresence} from 'framer-motion';
-import {useStore,useUI,useT,useNow,sync,sb,countIn,soh,sod,mondayOf,wdi,calcStreak,calcTotalBeads,getTradition,PRESETS,toast} from './lib.js';
+import {useStore,useUI,useT,useNow,sync,sb,countIn,soh,sod,mondayOf,wdi,calcStreak,calcTotalBeads,getTradition,PRESETS,THEMES,toast} from './lib.js';
 import {Ring,boom} from './ui.jsx';
 import {getNextEkadashi,isoDate} from './panchang.js';
 import {getDailyVerse} from './verses.js';
@@ -10,6 +10,7 @@ const Auth=lazy(()=>import('./Onboard.jsx').then(m=>({default:m.Auth})));
 const JaapMode=lazy(()=>import('./JaapMode.jsx'));
 const Sadhana=lazy(()=>import('./Screens.jsx').then(m=>({default:m.Sadhana})));
 const Insights=lazy(()=>import('./Screens.jsx').then(m=>({default:m.Insights})));
+const Sants=lazy(()=>import('./Sants.jsx'));
 const Settings=lazy(()=>import('./Settings.jsx'));
 
 function Home(){
@@ -60,6 +61,13 @@ function Home(){
  const syncDot=!ui.user?'#94a3b8':ui.status==='error'?'#ff3d81':hasUnsynced?'#ffc23d':'#19e3c4';
  const heroOpen=!!s.profile.heroOpen;
 
+ const cycleTheme=()=>{
+  const idx=THEMES.findIndex(x=>x.id===(s.profile.theme||'dark'));
+  const next=THEMES[(idx+1)%THEMES.length];
+  s.patch(st=>({profile:{...st.profile,theme:next.id}}));
+  toast(isHi?next.hi:next.en);
+ };
+
  // Sankalp progress
  const skActive=sk.target>0;
  const skDone=skActive?s.rounds.filter(r=>r.ts>=(sk.startTs||0)).length:0;
@@ -92,10 +100,18 @@ function Home(){
       {st>0?`🔥 ${st} ${t('streak')}`:new Date(now).toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'})}
      </div>
     </div>
-    <button className="chip" style={{display:'flex',alignItems:'center',gap:7}} onClick={()=>useUI.setState(u=>u.user?{tab:'settings'}:{auth:true})}>
-     <span className="sync-dot" style={{background:syncDot}} title={ui.user?(ui.status==='error'?'Sync error':hasUnsynced?'Syncing…':t('sync')):t('nosync')}/>
-     {ui.user?ui.user.email.split('@')[0].slice(0,10):t('login')}
-    </button>
+    <div style={{display:'flex',alignItems:'center',gap:6}}>
+     <button className="chip" style={{padding:'8px 10px'}} onClick={cycleTheme} title={t('theme')}>🎨</button>
+     <button className="chip" style={{display:'flex',alignItems:'center',gap:7}} onClick={()=>useUI.setState(u=>u.user?{tab:'settings'}:{auth:true})}>
+      <span className="sync-dot" style={{background:syncDot}} title={ui.user?(ui.status==='error'?'Sync error':hasUnsynced?'Syncing…':t('sync')):t('nosync')}/>
+      {ui.user?ui.user.email.split('@')[0].slice(0,10):t('login')}
+     </button>
+    </div>
+   </div>
+
+   <div className="card shloka-top">
+    <div className="shloka-txt">“{verse.text}”</div>
+    <div className="sub" style={{marginTop:4,fontSize:12}}>— {verse.source}</div>
    </div>
 
    <div className="two">
@@ -200,11 +216,6 @@ function Home(){
       )}
      </div>
 
-     <div className="card" style={{padding:'13px 16px'}}>
-      <div style={{fontSize:14,lineHeight:1.45,fontStyle:'italic'}}>“{verse.text}”</div>
-      <div className="sub" style={{marginTop:4,fontSize:12}}>— {verse.source}</div>
-     </div>
-
      {ek&&ek.daysLeft<=3&&(
       <div className="card ek-card" style={{cursor:'pointer'}} onClick={()=>useUI.setState({tab:'sadhana'})}>
        <div className="row" style={{justifyContent:'space-between',alignItems:'center'}}>
@@ -298,7 +309,13 @@ function Home(){
  );
 }
 
-const TABS=[['home','📿','Jaap'],['sadhana','🪔','Sadhana'],['insights','📊','Insights'],['settings','⚙️','Settings']];
+const TABS=[
+ ['home','📿','Jaap'],
+ ['sadhana','🪔','Sadhana'],
+ ['sants','📜','Sants'],
+ ['insights','📊','Insights'],
+ ['settings','⚙️','Settings']
+];
 
 export default function App(){
  const s=useStore(),ui=useUI(),t=useT();
@@ -366,6 +383,7 @@ export default function App(){
        <motion.div key={ui.tab} initial={{opacity:0,y:12}} animate={{opacity:1,y:0}} exit={{opacity:0}} transition={{duration:.2}}>
         {ui.tab==='home'&&<Home/>}
         {ui.tab==='sadhana'&&<Sadhana/>}
+        {ui.tab==='sants'&&<Sants/>}
         {ui.tab==='insights'&&<Insights/>}
         {ui.tab==='settings'&&<Settings/>}
        </motion.div>
@@ -375,7 +393,7 @@ export default function App(){
         <button key={k} className={ui.tab===k?'on':''} onClick={()=>useUI.setState({tab:k})}>
          {ui.tab===k&&<motion.div layoutId="pill" className="pill" transition={{type:'spring',stiffness:400,damping:32}}/>}
          <span className="e">{e}</span>
-         <span className="t">{k==='home'?'Jaap':k==='sadhana'?t('sadhana'):k==='insights'?t('insights'):t('settings')}</span>
+         <span className="t">{k==='home'?'Jaap':k==='sadhana'?t('sadhana'):k==='sants'?t('sants'):k==='insights'?t('insights'):t('settings')}</span>
         </button>
        ))}
       </div>
