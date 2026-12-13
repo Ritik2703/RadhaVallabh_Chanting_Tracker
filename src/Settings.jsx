@@ -1,15 +1,21 @@
 import {useState} from 'react';
-import {useStore,useUI,useT,sb,sync,uid,resizeImg,toast,THEMES,SAMPRADAYAS} from './lib.js';
+import {useStore,useUI,useT,sb,sync,uid,resizeImg,toast,THEMES,SAMPRADAYAS,getTradition} from './lib.js';
 import {EKADASHIS,isoDate} from './panchang.js';
 
 export default function Settings(){
  const s=useStore(),t=useT(),ui=useUI();
  const [fb,setFb]=useState('');
- const [mn,setMn]=useState({name:'',text:'',photo:''});
+ const [mn,setMn]=useState({name:'',text:'',beads:108,photo:''});
  const [impBusy,setImpBusy]=useState(false);
  const [showCal,setShowCal]=useState(false);
+ const [delModal,setDelModal]=useState(false);
+ const [privModal,setPrivModal]=useState(false);
 
  const isHi=s.profile.lang==='hi';
+ const tr=getTradition(s.profile.sampradaya);
+ const showEk=s.profile.showEkadashi??tr.showEkadashi;
+ const showAsh=s.profile.showAshtayam??tr.showAshtayam;
+
  const P=(k,v)=>s.patch(st=>({profile:{...st.profile,[k]:v}}));
  const D=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
  const upd=(id,k,v)=>s.patch(st=>({mantras:st.mantras.map(m=>m.id===id?{...m,[k]:v}:m)}));
@@ -27,8 +33,8 @@ export default function Settings(){
   location.reload();
  };
 
- const wipe=async()=>{
-  if(!confirm('Delete all your cloud data?'))return;
+ const confirmWipe=async()=>{
+  setDelModal(false);
   await sb.from('rounds').delete().eq('user_id',ui.user.id);
   await sb.from('user_settings').delete().eq('user_id',ui.user.id);
   toast('✓');
@@ -52,6 +58,13 @@ export default function Settings(){
   }finally{setImpBusy(false)}
  };
 
+ const changeTradition=id=>{
+  const nextTr=getTradition(id);
+  s.patch(st=>({
+   profile:{...st.profile,sampradaya:id,showEkadashi:!!nextTr.showEkadashi,showAshtayam:!!nextTr.showAshtayam}
+  }));
+ };
+
  const rem=s.reminders||{enabled:false,hourly:true,amritvela:'05:00'};
  const setRem=patch=>s.patch(st=>({reminders:{...(st.reminders||rem),...patch}}));
 
@@ -60,7 +73,7 @@ export default function Settings(){
   const perm=await Notification.requestPermission();
   if(perm==='granted'){
    setRem({enabled:true});
-   new Notification('🪷 Jaap & Sadhana',{body:t('hourDone')});
+   new Notification('✨ Jaap & Practice',{body:t('hourDone')});
   }else{
    toast('Notification permission denied');
   }
@@ -81,7 +94,7 @@ export default function Settings(){
         <div className="sub" style={{marginBottom:10}}>{ui.user.email} · {ui.status==='synced'?'✓ '+t('sync'):ui.status==='error'?'⚠️':''}</div>
         <div className="row">
          <button className="btn g" onClick={logout}>{t('logout')}</button>
-         <button className="btn g" onClick={wipe}>{t('del')}</button>
+         <button className="btn g" onClick={()=>setDelModal(true)}>{t('del')}</button>
         </div>
         <div style={{marginTop:14,paddingTop:12,borderTop:'1px solid var(--bd)'}}>
          <div className="sub" style={{marginBottom:8}}>{t('importV1Desc')}</div>
@@ -105,23 +118,26 @@ export default function Settings(){
       </div>
       <div className="theme-grid">
        {THEMES.map(th=>(
-        <button
-         key={th.id}
-         className={'theme-btn'+(s.profile.theme===th.id?' on':'')}
-         onClick={()=>P('theme',th.id)}
-        >
-         <span className="swatches">
-          {th.swatches.map((c,i)=><i key={i} style={{background:c}}/>)}
-         </span>
+        <button key={th.id} className={'theme-btn'+(s.profile.theme===th.id?' on':'')} onClick={()=>P('theme',th.id)}>
+         <span className="swatches">{th.swatches.map((c,i)=><i key={i} style={{background:c}}/>)}</span>
          <span>{isHi?th.hi:th.en}</span>
         </button>
        ))}
       </div>
       <input className="in" style={{marginTop:12}} placeholder={t('namePh')} value={s.profile.name} onChange={e=>P('name',e.target.value)}/>
       <div className="sub" style={{marginBottom:6}}>{t('tradition')}</div>
-      <select className="in" style={{marginBottom:0}} value={s.profile.sampradaya||'rv'} onChange={e=>P('sampradaya',e.target.value)}>
-       {SAMPRADAYAS.map(sp=><option key={sp.id} value={sp.id}>{isHi?sp.nameHi:sp.name}</option>)}
+      <select className="in" value={s.profile.sampradaya||'rv'} onChange={e=>changeTradition(e.target.value)}>
+       {SAMPRADAYAS.map(sp=><option key={sp.id} value={sp.id}>{sp.icon} {isHi?sp.nameHi:sp.name}</option>)}
       </select>
+      <div className="sub" style={{marginBottom:6}}>{t('featToggles')}</div>
+      <label className="row" style={{alignItems:'center',gap:8,cursor:'pointer',marginBottom:6}}>
+       <input type="checkbox" checked={!!showEk} onChange={e=>P('showEkadashi',e.target.checked)}/>
+       <span className="sub">{t('showEk')}</span>
+      </label>
+      <label className="row" style={{alignItems:'center',gap:8,cursor:'pointer'}}>
+       <input type="checkbox" checked={!!showAsh} onChange={e=>P('showAshtayam',e.target.checked)}/>
+       <span className="sub">{t('showAsh')}</span>
+      </label>
      </div>
 
      <div className="card">
@@ -150,7 +166,7 @@ export default function Settings(){
         {rem.enabled?'✓ '+t('enableNotif'):t('enableNotif')}
        </button>
        {rem.enabled&&(
-        <button className="chip" onClick={()=>new Notification('🪷 Jaap & Sadhana',{body:`${t('thisHour')}: ${s.target} rounds`})}>
+        <button className="chip" onClick={()=>new Notification('✨ Jaap & Practice',{body:`${t('thisHour')}: ${s.target} rounds`})}>
          {t('testNotif')}
         </button>
        )}
@@ -170,6 +186,13 @@ export default function Settings(){
        <div key={m.id} style={{padding:'10px 0',borderBottom:'1px solid var(--bd)'}}>
         <input className="in" value={m.name} onChange={e=>upd(m.id,'name',e.target.value)}/>
         <input className="in" value={m.text} onChange={e=>upd(m.id,'text',e.target.value)}/>
+        <div className="row" style={{alignItems:'center',marginBottom:8}}>
+         <span className="sub" style={{flex:'none'}}>{t('beadCount')}:</span>
+         {[33,50,99,108].map(n=>(
+          <button key={n} className={'chip'+((m.beads||108)===n?' on':'')} style={{flex:'none',padding:'5px 10px',fontSize:12}} onClick={()=>upd(m.id,'beads',n)}>{n}</button>
+         ))}
+         <input className="in" style={{margin:0,width:72,flex:'none',padding:'6px 8px'}} type="number" min="1" value={m.beads||108} onChange={e=>upd(m.id,'beads',Math.max(1,+e.target.value||108))}/>
+        </div>
         <div className="row">
          <label className="chip" style={{flex:'none'}}>📷<input type="file" accept="image/*" hidden onChange={async e=>{const f=e.target.files[0];if(f)upd(m.id,'photo',await resizeImg(f))}}/></label>
          {s.mantras.length>1&&(
@@ -180,31 +203,43 @@ export default function Settings(){
       ))}
       <div className="h" style={{marginTop:14}}>{t('custom')}</div>
       <input className="in" placeholder="Name" value={mn.name} onChange={e=>setMn({...mn,name:e.target.value})}/>
-      <input className="in" placeholder="Mantra" value={mn.text} onChange={e=>setMn({...mn,text:e.target.value})}/>
-      <button className="btn" onClick={()=>{if(mn.text.trim()){s.patch(st=>({mantras:[...st.mantras,{id:uid(),name:mn.name||mn.text,text:mn.text,photo:''}]}));setMn({name:'',text:'',photo:''})}}}>+ {t('add')}</button>
-     </div>
-
-     <div className="card">
-      <div className="row" style={{justifyContent:'space-between',alignItems:'center'}}>
-       <div className="h" style={{margin:0}}>🌙 {t('panchang')}</div>
-       <button className="chip" style={{flex:'none'}} onClick={()=>setShowCal(!showCal)}>{showCal?'▲':'▼'}</button>
+      <input className="in" placeholder="Mantra / Prayer" value={mn.text} onChange={e=>setMn({...mn,text:e.target.value})}/>
+      <div className="row" style={{alignItems:'center',marginBottom:10}}>
+       <span className="sub" style={{flex:'none'}}>{t('beadCount')}:</span>
+       {[33,50,99,108].map(n=>(
+        <button key={n} className={'chip'+(mn.beads===n?' on':'')} style={{flex:'none',padding:'5px 10px',fontSize:12}} onClick={()=>setMn({...mn,beads:n})}>{n}</button>
+       ))}
+       <input className="in" style={{margin:0,width:72,flex:'none',padding:'6px 8px'}} type="number" min="1" value={mn.beads} onChange={e=>setMn({...mn,beads:Math.max(1,+e.target.value||108)})}/>
       </div>
-      {showCal&&(
-       <div style={{marginTop:10}}>
-        {upcomingEk.map(([dt,en,hi,pk,par])=>(
-         <div key={dt} style={{padding:'8px 0',borderTop:'1px solid var(--bd)',fontSize:13}}>
-          <div><b>{dt}</b> · {isHi?hi:en} <span className="sub">({pk})</span></div>
-          <div className="sub">{par}</div>
-         </div>
-        ))}
-       </div>
-      )}
+      <button className="btn" onClick={()=>{if(mn.text.trim()){s.patch(st=>({mantras:[...st.mantras,{id:uid(),name:mn.name||mn.text,text:mn.text,beads:mn.beads||108,keywords:[],photo:''}]}));setMn({name:'',text:'',beads:108,photo:''})}}}>+ {t('add')}</button>
      </div>
 
+     {showEk&&(
+      <div className="card">
+       <div className="row" style={{justifyContent:'space-between',alignItems:'center'}}>
+        <div className="h" style={{margin:0}}>🌙 {t('panchang')}</div>
+        <button className="chip" style={{flex:'none'}} onClick={()=>setShowCal(!showCal)}>{showCal?'▲':'▼'}</button>
+       </div>
+       {showCal&&(
+        <div style={{marginTop:10}}>
+         {upcomingEk.map(([dt,en,hi,pk,par])=>(
+          <div key={dt} style={{padding:'8px 0',borderTop:'1px solid var(--bd)',fontSize:13}}>
+           <div><b>{dt}</b> · {isHi?hi:en} <span className="sub">({pk})</span></div>
+           <div className="sub">{par}</div>
+          </div>
+         ))}
+        </div>
+       )}
+      </div>
+     )}
+
      <div className="card">
-      <div className="h">{t('install')}</div>
+      <div className="h">{t('install')} · {t('privacy')}</div>
       {ui.canInstall?<button className="btn" onClick={()=>window.__ip&&window.__ip.prompt()}>{t('install')}</button>:<div className="sub">{t('iosTip')}</div>}
-      <button className="btn g" style={{marginTop:10}} onClick={exp}>{t('exp')}</button>
+      <div className="row" style={{marginTop:10}}>
+       <button className="btn g" onClick={exp}>{t('exp')}</button>
+       <button className="btn g" onClick={()=>setPrivModal(true)}>🔒 {t('privacy')}</button>
+      </div>
      </div>
 
      <div className="card">
@@ -214,6 +249,29 @@ export default function Settings(){
      </div>
     </div>
    </div>
+
+   {delModal&&(
+    <div className="modal-bg" onClick={()=>setDelModal(false)}>
+     <div className="card" style={{width:'min(360px,92vw)'}} onClick={e=>e.stopPropagation()}>
+      <div className="hi" style={{fontSize:18,marginBottom:8}}>{t('delConfirmQ')}</div>
+      <div className="sub" style={{marginBottom:16}}>{t('delConfirmD')}</div>
+      <div className="row">
+       <button className="btn g" onClick={()=>setDelModal(false)}>{t('cancel')}</button>
+       <button className="btn" style={{background:'var(--rose)'}} onClick={confirmWipe}>{t('confirmDel')}</button>
+      </div>
+     </div>
+    </div>
+   )}
+
+   {privModal&&(
+    <div className="modal-bg" onClick={()=>setPrivModal(false)}>
+     <div className="card" style={{width:'min(420px,92vw)'}} onClick={e=>e.stopPropagation()}>
+      <div className="hi" style={{fontSize:19,marginBottom:10}}>🔒 {t('privacyTitle')}</div>
+      <div className="sub" style={{lineHeight:1.6,marginBottom:16}}>{t('privacyBody')}</div>
+      <button className="btn" style={{width:'100%'}} onClick={()=>setPrivModal(false)}>OK</button>
+     </div>
+    </div>
+   )}
   </>
  );
 }

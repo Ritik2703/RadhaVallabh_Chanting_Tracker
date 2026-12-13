@@ -36,32 +36,38 @@ export function Auth(){
 }
 
 export default function Onboard(){
- const s=useStore(),t=useT(),[step,setStep]=useState(0),[sel,setSel]=useState(['rv']),[cust,setCust]=useState({name:'',text:'',photo:''});
+ const s=useStore(),t=useT(),[step,setStep]=useState(0),[sel,setSel]=useState(['rv']),[cust,setCust]=useState({name:'',text:'',beads:108,photo:''});
  const isHi=s.profile.lang==='hi';
 
  const pickSampradaya=sp=>{
   setSel([sp.mantraId]);
-  const taskMap=new Map(TASKS.map(x=>[x.id,x]));
-  sp.extraTasks.forEach(([id,n,e])=>taskMap.set(id,{id,n,e}));
+  let finalTasks;
+  if(sp.customTasks){
+   finalTasks=sp.customTasks.map(([id,n,e])=>({id,n,e}));
+  }else{
+   const taskMap=new Map(TASKS.map(x=>[x.id,x]));
+   (sp.extraTasks||[]).forEach(([id,n,e])=>taskMap.set(id,{id,n,e}));
+   finalTasks=[...taskMap.values()];
+  }
   s.patch(st=>({
-   profile:{...st.profile,sampradaya:sp.id},
+   profile:{...st.profile,sampradaya:sp.id,showEkadashi:!!sp.showEkadashi,showAshtayam:!!sp.showAshtayam},
    target:sp.hourT,
    dayTargets:Array(7).fill(sp.dayT),
-   tasks:[...taskMap.values()],
-   granths:st.granths&&st.granths.length?st.granths:[{id:uid(),title:sp.sampleGranth,current:0,total:100,unit:'pages',note:'',updatedAt:Date.now()}]
+   tasks:finalTasks,
+   granths:st.granths&&st.granths.length?st.granths:[{id:uid(),title:sp.sampleGranth,current:0,total:100,note:'',updatedAt:Date.now()}]
   }));
  };
 
  const fin=()=>{
-  const list=[...PRESETS.filter(p=>sel.includes(p.id)),...(cust.text?[{id:uid(),name:cust.name||cust.text,text:cust.text,photo:cust.photo}]:[])];
+  const list=[...PRESETS.filter(p=>sel.includes(p.id)),...(cust.text?[{id:uid(),name:cust.name||cust.text,text:cust.text,beads:Math.max(1,+cust.beads||108),keywords:[],photo:cust.photo}]:[])];
   if(!list.length)list.push(PRESETS[0]);
   s.patch(st=>({mantras:list,active:list[0].id,profile:{...st.profile,onboarded:true}}));
  };
 
  const steps=[
   <div key="0">
-   <div className="hi" style={{fontSize:28}}>🪷 {t('hello')}</div>
-   <div className="sub" style={{margin:'6px 0 16px'}}>Jaap & Sadhana</div>
+   <div className="hi" style={{fontSize:28}}>✨ {t('hello')}</div>
+   <div className="sub" style={{margin:'6px 0 16px'}}>Universal Chanting & Practice Tracker</div>
    <div className="row" style={{marginBottom:14}}>
     {[['en','English'],['hi','हिन्दी']].map(([k,n])=>(
      <button key={k} className={'chip'+(s.profile.lang===k?' on':'')} onClick={()=>s.patch(st=>({profile:{...st.profile,lang:k}}))}>{n}</button>
@@ -73,7 +79,7 @@ export default function Onboard(){
    <div style={{display:'grid',gap:7}}>
     {SAMPRADAYAS.map(sp=>(
      <button key={sp.id} className={'chip'+(s.profile.sampradaya===sp.id?' on':'')} style={{textAlign:'left',borderRadius:16}} onClick={()=>pickSampradaya(sp)}>
-      {isHi?sp.nameHi:sp.name}
+      {sp.icon} {isHi?sp.nameHi:sp.name}
      </button>
     ))}
    </div>
@@ -81,15 +87,21 @@ export default function Onboard(){
   <div key="1">
    <div className="hi">{t('mantraQ')}</div>
    <div className="sub" style={{margin:'6px 0 14px'}}>{t('mantraS')}</div>
-   <div style={{display:'grid',gap:8}}>
+   <div style={{display:'grid',gap:8,maxHeight:'46vh',overflowY:'auto',paddingRight:4}}>
     {PRESETS.map(p=>(
      <button key={p.id} className={'chip'+(sel.includes(p.id)?' on':'')} style={{textAlign:'left',borderRadius:18}} onClick={()=>setSel(x=>x.includes(p.id)?x.filter(i=>i!==p.id):[...x,p.id])}>
-      <b>{p.name}</b> <span style={{opacity:.8,fontFamily:'Tiro Devanagari Hindi'}}>· {p.text}</span>
+      <b>{p.name}</b> <span className="sub">({p.beads})</span> <span style={{opacity:.85}}>· {p.text}</span>
      </button>
     ))}
    </div>
-   <div className="h" style={{marginTop:16}}>{t('custom')}</div>
-   <input className="in" placeholder="Naam / mantra" value={cust.text} onChange={e=>setCust({...cust,text:e.target.value})}/>
+   <div className="h" style={{marginTop:14}}>{t('custom')}</div>
+   <input className="in" placeholder="Mantra / Prayer text" value={cust.text} onChange={e=>setCust({...cust,text:e.target.value})}/>
+   <div className="row" style={{alignItems:'center',marginBottom:8}}>
+    {[33,50,99,108].map(n=>(
+     <button key={n} className={'chip'+(cust.beads===n?' on':'')} style={{flex:'none'}} onClick={()=>setCust({...cust,beads:n})}>{n}</button>
+    ))}
+    <input className="in" style={{margin:0,width:80,flex:'none'}} type="number" min="1" value={cust.beads} onChange={e=>setCust({...cust,beads:Math.max(1,+e.target.value||108)})}/>
+   </div>
    <label className="chip" style={{display:'inline-block'}}>📷 Photo<input type="file" accept="image/*" hidden onChange={async e=>{const f=e.target.files[0];if(f)setCust({...cust,photo:await resizeImg(f)})}}/></label>
    {cust.photo&&<span className="sub"> ✓</span>}
   </div>,
@@ -108,7 +120,7 @@ export default function Onboard(){
  ];
 
  return (
-  <div className="over" style={{zIndex:5,overflowY:'auto',justifyContent:'flex-start',paddingTop:'max(28px,env(safe-area-inset-top))'}}>
+  <div className="over" style={{zIndex:5,overflowY:'auto',justifyContent:'flex-start',paddingTop:'max(24px,env(safe-area-inset-top))'}}>
    <div style={{width:'min(440px,100%)'}}>
     <div className="row" style={{marginBottom:14}}>
      {[0,1,2].map(i=><div key={i} className="bar" style={{margin:0}}><i style={{width:i<=step?'100%':'0'}}/></div>)}

@@ -1,11 +1,15 @@
 import {useMemo,useState} from 'react';
 import {motion} from 'framer-motion';
-import {useStore,useT,useNow,countIn,sod,addDays,dkey,wdi,mondayOf,uid,ASHTAYAM,calcStreak,calcBestStreak,toast} from './lib.js';
+import {useStore,useT,useNow,countIn,sod,addDays,dkey,wdi,mondayOf,uid,ASHTAYAM,calcStreak,calcBestStreak,getTradition,toast} from './lib.js';
 import {Ring} from './ui.jsx';
 import {getNextEkadashi,isoDate} from './panchang.js';
 
 export function Sadhana(){
  const s=useStore(),t=useT(),now=useNow(60000);
+ const tr=getTradition(s.profile.sampradaya);
+ const showEk=s.profile.showEkadashi??tr.showEkadashi;
+ const showAsh=s.profile.showAshtayam??tr.showAshtayam;
+
  const [sub,setSub]=useState('daily');
  const [nt,setNt]=useState('');
  const [nw,setNw]=useState('');
@@ -32,39 +36,38 @@ export function Sadhana(){
   s.patch({log:l});
  };
 
- // Monthly Daan total
  const curMonthPrefix=new Date(now).getFullYear()+'-'+(new Date(now).getMonth()+1)+'-';
  const monthDaan=Object.entries(s.log||{}).reduce((sum,[k,val])=>{
   if(k.startsWith(curMonthPrefix)&&typeof val?.daan==='number')return sum+val.daan;
   return sum;
  },0);
 
- // Wake time today
  const wakeTime=(s.wakeLog||{})[day]||'';
  const isBrahma=wakeTime&&wakeTime<='05:30';
 
- // Ekadashi check
- const ek=getNextEkadashi(now);
+ const ek=showEk?getNextEkadashi(now):null;
  const todayIso=isoDate(now);
  const ekDone=!!(s.ekadashiLog||{})[todayIso];
 
- // Ashtayam
  const ashToday=(s.ashtayam||{})[day]||{};
  const ashDoneCount=ASHTAYAM.filter(a=>ashToday[a.id]).length;
+
+ const tabs=[['daily',t('daily')],['granth',t('granth')],...(showAsh?[['ashtayam',t('ashtayam')]]:[]),['satsang',t('satsang')]];
+ const activeSub=sub==='ashtayam'&&!showAsh?'daily':sub;
 
  return (
   <>
    <div className="top">
-    <div><div className="hi">🪔 {t('sadhana')}</div><div className="sub">{n}/{N} {t('daily').toLowerCase()}</div></div>
+    <div><div className="hi">{tr.icon} {t('sadhana')}</div><div className="sub">{n}/{N} {t('daily').toLowerCase()}</div></div>
    </div>
 
    <div className="seg" style={{marginBottom:14}}>
-    {[['daily',t('daily')],['granth',t('granth')],['ashtayam',t('ashtayam')],['satsang',t('satsang')]].map(([id,lbl])=>(
-     <button key={id} className={sub===id?'on':''} onClick={()=>setSub(id)}>{lbl}</button>
+    {tabs.map(([id,lbl])=>(
+     <button key={id} className={activeSub===id?'on':''} onClick={()=>setSub(id)}>{lbl}</button>
     ))}
    </div>
 
-   {sub==='daily'&&(
+   {activeSub==='daily'&&(
     <div className="two">
      <div>
       <div className="card" style={{textAlign:'center'}}>
@@ -150,7 +153,7 @@ export function Sadhana(){
     </div>
    )}
 
-   {sub==='granth'&&(
+   {activeSub==='granth'&&(
     <div className="two">
      <div className="card">
       <div className="h">{t('addGranth')}</div>
@@ -182,7 +185,7 @@ export function Sadhana(){
           <input className="in" style={{margin:0,textAlign:'center'}} type="number" min="0" max={g.total} value={g.current} onChange={e=>upd({current:Math.max(0,Math.min(g.total,+e.target.value||0))})}/>
           <button className="chip on" style={{flex:'none'}} onClick={()=>upd({current:Math.min(g.total,g.current+1)})}>+1</button>
          </div>
-         <input className="in" style={{marginTop:10,marginBottom:0,fontSize:13}} placeholder="Bookmark / Dohā / Pad note…" value={g.note||''} onChange={e=>upd({note:e.target.value})}/>
+         <input className="in" style={{marginTop:10,marginBottom:0,fontSize:13}} placeholder="Bookmark / Chapter / Verse note…" value={g.note||''} onChange={e=>upd({note:e.target.value})}/>
         </div>
        );
       })}
@@ -190,7 +193,7 @@ export function Sadhana(){
     </div>
    )}
 
-   {sub==='ashtayam'&&(
+   {activeSub==='ashtayam'&&(
     <div className="card">
      <div className="row" style={{justifyContent:'space-between',alignItems:'center',marginBottom:10}}>
       <div className="h" style={{margin:0}}>🪷 {t('ashtayam')}</div>
@@ -220,7 +223,7 @@ export function Sadhana(){
     </div>
    )}
 
-   {sub==='satsang'&&(
+   {activeSub==='satsang'&&(
     <div className="two">
      <div className="card">
       <div className="h">🎧 {t('addSatsang')}</div>
@@ -298,7 +301,7 @@ export function Insights(){
   ctx.fillStyle='rgba(255,122,24,0.18)';ctx.beginPath();ctx.arc(140,100,200,0,Math.PI*2);ctx.fill();
   ctx.fillStyle='rgba(255,61,129,0.18)';ctx.beginPath();ctx.arc(780,420,220,0,Math.PI*2);ctx.fill();
   ctx.fillStyle='#ffc23d';ctx.font='bold 28px sans-serif';
-  ctx.fillText('🪷 Jaap & Sadhana'+(s.profile.name?` · ${s.profile.name}`:''),56,78);
+  ctx.fillText('✨ Jaap & Practice'+(s.profile.name?` · ${s.profile.name}`:''),56,78);
   const m=s.mantras.find(x=>x.id===s.active)||s.mantras[0];
   if(m){ctx.fillStyle='#ffe29a';ctx.font='34px serif';ctx.fillText(m.text,56,140)}
   const stats=[[t('today'),String(todayC)],[t('week'),String(weekC)],[t('streak'),`🔥 ${curStreak}`],[t('life'),String(s.rounds.length)]];
