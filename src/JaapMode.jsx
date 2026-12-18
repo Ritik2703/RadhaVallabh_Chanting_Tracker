@@ -257,7 +257,7 @@ export default function JaapMode(){
    <div className="mala-top" onClick={e=>e.stopPropagation()}>
     <div className="row" style={{gap:5,flex:'none'}}>
      <button className={'chip'+(v.tick?' on':'')} style={{padding:'7px 10px'}} onClick={()=>setVoice({tick:!v.tick})} title="Bead tick">🪵</button>
-     <button className={'chip'+(v.bell?' on':'')} style={{padding:'7px 10px'}} onClick={()=>setVoice({bell:!v.bell})} title="Bell">🔔</button>
+     <button className={'chip'+(v.bell?' on':'')} style={{padding:'7px 10px'}} onClick={()=>setVoice({bell:!v.bell})} title="Bell" aria-label="Toggle bell">🔔</button>
      <button className={'chip'+(v.drone?' on':'')} style={{padding:'7px 10px'}} onClick={()=>setVoice({drone:!v.drone})} title="Tanpura drone">🎶</button>
      <button className={'chip'+(dim?' on':'')} style={{padding:'7px 10px'}} onClick={()=>setDim(!dim)} title="Night Dim">🌙</button>
     </div>

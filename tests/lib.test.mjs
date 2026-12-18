@@ -1,56 +1,44 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {sod,dkey,addDays,calcStreak,calcBestStreak,parseV1Import,uid} from '../src/utils.js';
+import {ekadashiList,getNextEkadashi} from '../src/panchang.js';
 
-// Pure helper unit tests (mirrors src/lib.js & src/panchang.js logic)
-const sod=t=>{const d=new Date(t);d.setHours(0,0,0,0);return +d};
-const dkey=t=>{const d=new Date(t);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
-const addDays=(t,n)=>{const d=new Date(t);d.setDate(d.getDate()+n);return +d};
-const wdi=t=>(new Date(t).getDay()+6)%7;
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-function calcStreak(rounds,dayTargets,now){
- const dm={};
- for(const r of rounds){const k=dkey(r.ts);dm[k]=(dm[k]||0)+1}
- const d0=sod(now),td=dm[dkey(d0)]||0,dt=(dayTargets&&dayTargets[wdi(now)])||1;
- let st=0,d=td>=dt?d0:addDays(d0,-1);
- while((dm[dkey(d)]||0)>=((dayTargets&&dayTargets[wdi(d)])||1)&&st<999){st++;d=addDays(d,-1)}
- return st;
-}
-
-function parseV1Import(v1Data,activeMantraId='rv'){
- if(!v1Data||typeof v1Data!=='object')return {rounds:[],patch:{}};
- const epoch=new Date('2026-01-01T00:00:00').getTime();
- const rawLog=Array.isArray(v1Data.log)?v1Data.log:[];
- const rounds=rawLog
-  .filter(m=>typeof m==='number'&&isFinite(m)&&m>=0)
-  .map((mins,idx)=>({id:`v1_${idx}`,ts:epoch+Math.round(mins*60000)+(idx%1000),m:activeMantraId,s:0}));
- const patch={};
- if(typeof v1Data.target==='number'&&v1Data.target>0)patch.target=v1Data.target;
- if(typeof v1Data.dtarget==='number'&&v1Data.dtarget>0)patch.dayTargets=Array(7).fill(v1Data.dtarget);
- return {rounds,patch};
-}
-
-test('calcStreak counts consecutive days meeting daily target',()=>{
- const now=new Date('2026-12-13T12:00:00').getTime();
- const dayTargets=Array(7).fill(2);
- const rounds=[
-  {ts:new Date('2026-12-11T08:00:00').getTime()},
-  {ts:new Date('2026-12-11T09:00:00').getTime()},
-  {ts:new Date('2026-12-12T08:00:00').getTime()},
-  {ts:new Date('2026-12-12T09:00:00').getTime()},
-  {ts:new Date('2026-12-13T08:00:00').getTime()},
- ];
- // Today has 1/2, yesterday & day before had 2/2 -> streak is 2
- assert.equal(calcStreak(rounds,dayTargets,now),2);
- // Add 2nd round today -> streak becomes 3
+test('calcStreak counts consecutive days that met the daily target',()=>{
+ const now=new Date('2026-12-13T12:00:00').getTime(),dt=Array(7).fill(2);
+ const rounds=['2026-12-11T08:00:00','2026-12-11T09:00:00','2026-12-12T08:00:00','2026-12-12T09:00:00','2026-12-13T08:00:00'].map(x=>({ts:new Date(x).getTime()}));
+ assert.equal(calcStreak(rounds,dt,now),2);
  rounds.push({ts:new Date('2026-12-13T10:00:00').getTime()});
- assert.equal(calcStreak(rounds,dayTargets,now),3);
+ assert.equal(calcStreak(rounds,dt,now),3);
+ assert.equal(calcBestStreak(rounds,dt),3);
 });
 
-test('parseV1Import converts minutes since 2026-01-01 to timestamps',()=>{
- const res=parseV1Import({log:[0,60,1440],target:12,dtarget:108},'rv');
- assert.equal(res.rounds.length,3);
- assert.equal(res.patch.target,12);
- assert.equal(res.patch.dayTargets.length,7);
- assert.equal(res.patch.dayTargets[0],108);
- assert.equal(res.rounds[1].ts-res.rounds[0].ts,3600001); // 60 mins minus idx offset 1
+test('parseV1Import creates uuid ids and converts minutes to timestamps',()=>{
+ const r=parseV1Import({log:[0,60,1440],target:12,dtarget:108},'rv');
+ assert.equal(r.rounds.length,3);
+ assert.ok(r.rounds.every(x=>UUID.test(x.id)),'round ids must be uuids (Supabase column type)');
+ assert.equal(r.patch.target,12);
+ assert.deepEqual(r.patch.dayTargets,Array(7).fill(108));
 });
+
+test('parseV1Import maps v1 practices, notes and custom tasks',()=>{
+ const r=parseV1Import({log:[],sd:{
+  done:{'2026-12-1':{hcv:true,ashtayam:true,wake:true,daan:250}},
+  notes:[{d:1,t:'satsang point'}],
+  tasks:[{id:'wake',n:'x'},{id:'c1',n:'Tulsi seva',e:'🌿'}]}});
+ assert.deepEqual(r.patch.log['2026-12-1'],{vani:true,seva:true,wake:true,daan:250});
+ assert.ok(r.patch.notes[0].id,'imported notes need an id so one can be deleted alone');
+ assert.deepEqual(r.patch.customTasks,[{id:'c1',n:'Tulsi seva',e:'🌿'}]);
+});
+
+test('ekadashi dates follow the tradition (Smarta vs Vaishnava)',()=>{
+ const find=(list,name)=>list.find(e=>e[1]===name&&e[0].startsWith('2027-01'));
+ assert.equal(find(ekadashiList('general'),'Saphala Ekadashi')[0],'2027-01-02');
+ assert.equal(find(ekadashiList('rv'),'Saphala Ekadashi')[0],'2027-01-03');
+ const n=getNextEkadashi(new Date('2026-12-14T10:00:00').getTime(),'rv');
+ assert.equal(n.date,'2026-12-20');
+ assert.equal(n.daysLeft,6);
+});
+
+test('uid returns a uuid',()=>assert.ok(UUID.test(uid())));

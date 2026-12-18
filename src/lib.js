@@ -2,51 +2,13 @@ import {useEffect,useState} from 'react';
 import {create} from 'zustand';
 import {persist} from 'zustand/middleware';
 import {createClient} from '@supabase/supabase-js';
+import {uid,sod,soh,dkey,addDays,mondayOf,wdi,countIn,calcTotalBeads,calcStreak,calcBestStreak,parseV1Import} from './utils.js';
+export * from './utils.js';
 
 export const sb=createClient(
  'https://aswxfrzioexxnkytsejq.supabase.co',
  'sb_publishable_KAlxdlrU7SEpA11wDg46wQ_HihQb9-L'
 );
-
-export const uid=()=>crypto.randomUUID?crypto.randomUUID():Date.now()+Math.random().toString(16).slice(2);
-export const sod=t=>{const d=new Date(t);d.setHours(0,0,0,0);return +d};
-export const soh=t=>{const d=new Date(t);d.setMinutes(0,0,0);return +d};
-export const dkey=t=>{const d=new Date(t);return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
-export const addDays=(t,n)=>{const d=new Date(t);d.setDate(d.getDate()+n);return +d};
-export const mondayOf=t=>{const d=new Date(sod(t));d.setDate(d.getDate()-((d.getDay()+6)%7));return +d};
-export const wdi=t=>(new Date(t).getDay()+6)%7;
-export const countIn=(rs,a,b)=>{let c=0;for(const r of rs)if(r.ts>=a&&r.ts<b)c++;return c};
-
-export function calcTotalBeads(rounds,mantras=[]){
- const map={};
- for(const m of mantras)map[m.id]=m.beads||108;
- let total=0;
- for(const r of rounds)total+=map[r.m]||108;
- return total;
-}
-
-export function calcStreak(rounds,dayTargets,now=Date.now()){
- const dm={};
- for(const r of rounds){const k=dkey(r.ts);dm[k]=(dm[k]||0)+1}
- const d0=sod(now),td=dm[dkey(d0)]||0,dt=(dayTargets&&dayTargets[wdi(now)])||1;
- let st=0,d=td>=dt?d0:addDays(d0,-1);
- while((dm[dkey(d)]||0)>=((dayTargets&&dayTargets[wdi(d)])||1)&&st<999){st++;d=addDays(d,-1)}
- return st;
-}
-
-export function calcBestStreak(rounds,dayTargets){
- const dm={};
- for(const r of rounds){const k=dkey(r.ts);dm[k]=(dm[k]||0)+1}
- if(!Object.keys(dm).length)return 0;
- let minTs=Infinity,maxTs=0;
- for(const r of rounds){if(r.ts<minTs)minTs=r.ts;if(r.ts>maxTs)maxTs=r.ts}
- let cur=0,best=0;
- for(let d=sod(minTs),end=sod(maxTs);d<=end;d=addDays(d,1)){
-  const dt=(dayTargets&&dayTargets[wdi(d)])||1;
-  if((dm[dkey(d)]||0)>=dt){cur++;if(cur>best)best=cur}else cur=0;
- }
- return best;
-}
 
 export const PRESETS=[
  {id:'rv',name:'Radha Vallabh',text:'राधा वल्लभ श्री हरिवंश',beads:108,keywords:['radha','vallabh','harivansh','राधा','वल्लभ'],photo:'/radha-vallabh.jpg'},
@@ -133,21 +95,13 @@ export const resizeImg=f=>new Promise(res=>{
  r.readAsDataURL(f);
 });
 
-export function parseV1Import(v1Data,activeMantraId='rv'){
- if(!v1Data||typeof v1Data!=='object')return {rounds:[],patch:{}};
- const epoch=new Date('2026-01-01T00:00:00').getTime();
- const rawLog=Array.isArray(v1Data.log)?v1Data.log:[];
- const rounds=rawLog
-  .filter(m=>typeof m==='number'&&isFinite(m)&&m>=0)
-  .map((mins,idx)=>({id:uid(),ts:epoch+Math.round(mins*60000)+(idx%1000),m:activeMantraId,s:0}));
- const patch={};
- if(typeof v1Data.target==='number'&&v1Data.target>0)patch.target=v1Data.target;
- if(typeof v1Data.dtarget==='number'&&v1Data.dtarget>0)patch.dayTargets=Array(7).fill(v1Data.dtarget);
- if(v1Data.sd&&typeof v1Data.sd==='object'){
-  if(v1Data.sd.log&&typeof v1Data.sd.log==='object')patch.log=v1Data.sd.log;
-  if(Array.isArray(v1Data.sd.notes))patch.notes=v1Data.sd.notes;
- }
- return {rounds,patch};
+export async function notify(title,body){
+ try{
+  if(typeof Notification==='undefined'||Notification.permission!=='granted')return false;
+  const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();
+  if(reg&&reg.showNotification){await reg.showNotification(title,{body,icon:'/icon-192.png',badge:'/icon-192.png',tag:'jaap'});return true}
+  new Notification(title,{body});return true;
+ }catch(e){return false}
 }
 
 const base={
@@ -287,12 +241,20 @@ export const sync={
   const {rounds:imp,patch}=parseV1Import(row.data,st.active||'rv');
   const existingKeys=new Set(st.rounds.map(r=>`${Math.floor(r.ts/60000)}_${r.m}`));
   const fresh=imp.filter(r=>!existingKeys.has(`${Math.floor(r.ts/60000)}_${r.m}`));
-  useStore.setState(s=>({
-   ...patch,
-   log:{...(patch.log||{}),...(s.log||{})},
-   rounds:[...s.rounds,...fresh].sort((a,b)=>a.ts-b.ts),
-   settingsAt:Date.now()
-  }));
+  const {customTasks=[],notes:impNotes=[],log:impLog={},...rest}=patch;
+  useStore.setState(s=>{
+   const log={...s.log};
+   for(const day of Object.keys(impLog))log[day]={...impLog[day],...(s.log[day]||{})};
+   const have=new Set((s.tasks||[]).map(x=>x.id));
+   const notes=[...(s.notes||[])];
+   for(const n of impNotes)if(!notes.some(x=>x.d===n.d&&x.t===n.t))notes.push(n);
+   return {
+    ...rest,log,notes,
+    tasks:[...(s.tasks||[]),...customTasks.filter(x=>!have.has(x.id))],
+    rounds:[...s.rounds,...fresh].sort((a,b)=>a.ts-b.ts),
+    settingsAt:Date.now()
+   };
+  });
   await sync.run();
   return {count:fresh.length};
  }
@@ -300,6 +262,7 @@ export const sync={
 
 const T={
  en:{
+  remNote:'Reminders work while the app is open or recently used. Background push is coming soon.',ekNote:'Dates are for India. Smarta and Vaishnava days can differ by one day, so please confirm with your temple or sampradaya calendar.',
   greet:'Peace',hello:'Welcome',namePh:'Your name',next:'Continue',back:'Back',finish:'Begin my practice',
   mantraQ:'Which prayer or mantra do you chant?',mantraS:'Pick one or more. You can customize beads & text anytime.',custom:'Add your own',
   rhythm:'Your daily rhythm',hourT:'Rounds per hour',wake:'I wake at',sleep:'I rest at',dayT:'Rounds per day',
@@ -343,6 +306,7 @@ const T={
   todayLog:'Today\'s log',noRoundsToday:'No rounds logged today yet.',sants:'Sants',santsSub:'Naam-Premi Saints & Wisdom',searchSants:'Search saint, region or shloka…'
  },
  hi:{
+  remNote:'रिमाइंडर तभी चलते हैं जब ऐप खुला हो या हाल में इस्तेमाल हुआ हो। बैकग्राउंड नोटिफिकेशन जल्द आएंगे।',ekNote:'तिथियाँ भारत के लिए हैं। स्मार्त और वैष्णव एकादशी में एक दिन का अंतर हो सकता है, इसलिए अपने मंदिर या सम्प्रदाय के पंचांग से मिलान कर लें।',
   greet:'नमस्ते',hello:'स्वागत है',namePh:'आपका नाम',next:'आगे',back:'पीछे',finish:'साधना शुरू करें',
   mantraQ:'आप कौन सा नाम / मंत्र जपते हैं?',mantraS:'एक या अधिक चुनें। मनके और टेक्स्ट कभी भी बदल सकते हैं।',custom:'अपना जोड़ें',
   rhythm:'आपकी दिनचर्या',hourT:'प्रति घंटा माला',wake:'मैं जागता हूँ',sleep:'मैं विश्राम करता हूँ',dayT:'प्रति दिन माला',

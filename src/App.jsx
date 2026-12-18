@@ -1,6 +1,6 @@
 import {Suspense,lazy,useEffect,useState} from 'react';
 import {motion,AnimatePresence} from 'framer-motion';
-import {useStore,useUI,useT,useNow,sync,sb,countIn,soh,sod,mondayOf,wdi,calcStreak,calcTotalBeads,getTradition,PRESETS,THEMES,toast} from './lib.js';
+import {useStore,useUI,useT,useNow,sync,sb,countIn,soh,sod,mondayOf,wdi,calcStreak,calcTotalBeads,getTradition,PRESETS,THEMES,toast,notify} from './lib.js';
 import {Ring,boom} from './ui.jsx';
 import {getNextEkadashi,isoDate} from './panchang.js';
 import {getDailyVerse} from './verses.js';
@@ -34,7 +34,7 @@ function Home(){
  const st=calcStreak(s.rounds,s.dayTargets,now);
  const totalNaam=calcTotalBeads(s.rounds,s.mantras);
  const showEk=s.profile.showEkadashi??tr.showEkadashi;
- const ek=showEk?getNextEkadashi(now):null;
+ const ek=showEk?getNextEkadashi(now,s.profile.sampradaya):null;
  const verse=getDailyVerse(tr.id,now);
 
  const tap=(n=1)=>{
@@ -268,7 +268,7 @@ function Home(){
      <div className="card" style={{width:'min(390px,94vw)',maxHeight:'75vh',overflowY:'auto'}} onClick={e=>e.stopPropagation()}>
       <div className="row" style={{justifyContent:'space-between',alignItems:'center',marginBottom:10}}>
        <div className="hi" style={{fontSize:18}}>📋 {t('todayLog')} ({todayRounds.length})</div>
-       <button className="chip" style={{flex:'none'}} onClick={()=>setTodayOpen(false)}>✕</button>
+       <button aria-label="Close" className="chip" style={{flex:'none'}} onClick={()=>setTodayOpen(false)}>✕</button>
       </div>
       {todayRounds.length===0?<div className="sub">{t('noRoundsToday')}</div>:(
        todayRounds.map(r=>{
@@ -279,7 +279,7 @@ function Home(){
            <span style={{fontWeight:600}}>{rm?rm.name:'Round'}</span>
            <span className="sub" style={{marginLeft:8}}>{new Date(r.ts).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}</span>
           </div>
-          <button className="chip" style={{flex:'none',padding:'4px 10px'}} onClick={()=>s.deleteRoundById(r.id)}>✕</button>
+          <button aria-label="Delete round" className="chip" style={{flex:'none',padding:'4px 10px'}} onClick={()=>s.deleteRoundById(r.id)}>✕</button>
          </div>
         );
        })
@@ -356,13 +356,13 @@ export default function App(){
    const day=isoDate(now);
    if(st.reminders.amritvela&&hhmm===st.reminders.amritvela&&lastAmrit!==day){
     lastAmrit=day;
-    new Notification('🌅 Jaap & Practice',{body:'Time for your morning practice 🙏'});
+    notify('🌅 Jaap & Practice','Time for your morning practice 🙏');
    }
    if(st.reminders.hourly&&hr>=st.wake&&hr<st.sleep&&min>=45&&lastHr!==hr){
     const h0=soh(now),hc=countIn(st.rounds,h0,h0+36e5);
     if(hc<st.target){
      lastHr=hr;
-     new Notification('🪷 Jaap & Practice',{body:`${st.target-hc} rounds left for this hour`});
+     notify('🪷 Jaap & Practice',`${st.target-hc} rounds left for this hour`);
     }
    }
   },30000);

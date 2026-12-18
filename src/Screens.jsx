@@ -45,7 +45,7 @@ export function Sadhana(){
  const wakeTime=(s.wakeLog||{})[day]||'';
  const isBrahma=wakeTime&&wakeTime<='05:30';
 
- const ek=showEk?getNextEkadashi(now):null;
+ const ek=showEk?getNextEkadashi(now,s.profile.sampradaya):null;
  const todayIso=isoDate(now);
  const ekDone=!!(s.ekadashiLog||{})[todayIso];
 
@@ -139,7 +139,7 @@ export function Sadhana(){
            </div>
           </div>
           {!['wake','snan','jap','vani','granth','satsang','nitya','seva','daan'].includes(k.id)&&(
-           <span className="sub" onClick={e=>{e.stopPropagation();s.patch({tasks:s.tasks.filter(x=>x.id!==k.id)})}}>✕</span>
+           <span role="button" tabIndex={0} aria-label="Remove practice" className="sub" onClick={e=>{e.stopPropagation();s.patch({tasks:s.tasks.filter(x=>x.id!==k.id)})}}>✕</span>
           )}
          </motion.div>
         );
@@ -177,7 +177,7 @@ export function Sadhana(){
         <div key={g.id} className="card">
          <div className="row" style={{justifyContent:'space-between',alignItems:'center'}}>
           <b>📖 {g.title}</b>
-          <span className="sub">{g.current}/{g.total} ({pct}%) <span style={{cursor:'pointer',marginLeft:8}} onClick={()=>s.patch(st=>({granths:st.granths.filter(x=>x.id!==g.id)}))}>✕</span></span>
+          <span className="sub">{g.current}/{g.total} ({pct}%) <span role="button" tabIndex={0} aria-label="Remove" style={{cursor:'pointer',marginLeft:8}} onClick={()=>s.patch(st=>({granths:st.granths.filter(x=>x.id!==g.id)}))}>✕</span></span>
          </div>
          <div className="bar" style={{margin:'10px 0'}}><i style={{width:pct+'%'}}/></div>
          <div className="row" style={{alignItems:'center'}}>
@@ -239,7 +239,7 @@ export function Sadhana(){
       </div>
       {(s.satsangLog||[]).map(x=>(
        <div key={x.id} style={{padding:'10px 0',borderTop:'1px solid var(--bd)',marginTop:10,fontSize:14}}>
-        <div className="sub">{new Date(x.d).toLocaleDateString()} · {x.mins} min <span style={{float:'right',cursor:'pointer'}} onClick={()=>s.patch(st=>({satsangLog:st.satsangLog.filter(y=>y.id!==x.id)}))}>✕</span></div>
+        <div className="sub">{new Date(x.d).toLocaleDateString()} · {x.mins} min <span role="button" tabIndex={0} aria-label="Remove" style={{float:'right',cursor:'pointer'}} onClick={()=>s.patch(st=>({satsangLog:st.satsangLog.filter(y=>y.id!==x.id)}))}>✕</span></div>
         <div><b>{x.speaker}</b>{x.topic?` — ${x.topic}`:''}</div>
        </div>
       ))}
@@ -251,7 +251,7 @@ export function Sadhana(){
       <button className="btn" onClick={()=>{if(nt.trim()){s.patch({notes:[{id:uid(),d:Date.now(),t:nt.trim()},...s.notes]});setNt('')}}}>{t('save')}</button>
       {s.notes.map(x=>(
        <div key={x.id} style={{padding:'12px 0',borderTop:'1px solid var(--bd)',fontSize:14,whiteSpace:'pre-wrap'}}>
-        <div className="sub">{new Date(x.d).toLocaleDateString()} <span style={{float:'right',cursor:'pointer'}} onClick={()=>s.patch({notes:s.notes.filter(y=>y.id!==x.id)})}>✕</span></div>
+        <div className="sub">{new Date(x.d).toLocaleDateString()} <span role="button" tabIndex={0} aria-label="Remove" style={{float:'right',cursor:'pointer'}} onClick={()=>s.patch({notes:s.notes.filter(y=>y.id!==x.id)})}>✕</span></div>
         {x.t}
        </div>
       ))}

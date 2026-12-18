@@ -88,3 +88,12 @@ NOT DONE: see roadmap.
 - Test visually (screenshots) before delivering; be honest about what was not tested (anything needing real devices, email, push, microphone).
 - Never ask the owner to paste secrets; public Supabase URL and publishable key are fine.
 - Keep v1 live and stable while v2 is built on a separate branch/URL; move friends over when v2 is verified.
+
+## Patch 1 (14 Dec 2026) — fixes after code review
+- Notifications now use the service worker (`notify()` in lib.js); Android Chrome no longer throws. UI says reminders work only while the app is open (real push is Phase 3).
+- Ekadashi table now holds Smarta and Vaishnava dates; Radha Vallabh and Gaudiya use the Vaishnava date. Only a few rows are cross-checked (`crossChecked` flag). Needs a full manual check and a yearly update.
+- v1 import fixed: reads `sd.done`, maps `hcv→vani`, `ashtayam→seva`, gives notes ids, imports custom tasks, merges instead of overwriting.
+- Pure helpers moved to `src/utils.js`; tests import the real code (`npm test`).
+- Verses: paraphrases labelled "भावार्थ"; Manusmriti 4.92 line corrected; Gurbani in Gurmukhi (needs review by a Sikh practitioner); Bible lines in KJV.
+- aria-labels on icon-only buttons and a visible focus outline.
+- Repo: run `git rm -r --cached dist` (dist is built by Netlify), README added.

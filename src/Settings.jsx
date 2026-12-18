@@ -1,6 +1,6 @@
 import {useState} from 'react';
-import {useStore,useUI,useT,sb,sync,uid,resizeImg,toast,THEMES,SAMPRADAYAS,getTradition} from './lib.js';
-import {EKADASHIS,isoDate} from './panchang.js';
+import {useStore,useUI,useT,sb,sync,uid,resizeImg,toast,THEMES,SAMPRADAYAS,getTradition,notify} from './lib.js';
+import {ekadashiList,isoDate} from './panchang.js';
 
 export default function Settings(){
  const s=useStore(),t=useT(),ui=useUI();
@@ -73,14 +73,14 @@ export default function Settings(){
   const perm=await Notification.requestPermission();
   if(perm==='granted'){
    setRem({enabled:true});
-   new Notification('✨ Jaap & Practice',{body:t('hourDone')});
+   notify('✨ Jaap & Practice',t('hourDone'));
   }else{
    toast('Notification permission denied');
   }
  };
 
  const todayIso=isoDate(Date.now());
- const upcomingEk=EKADASHIS.filter(e=>e[0]>=todayIso).slice(0,10);
+ const upcomingEk=ekadashiList(s.profile.sampradaya).filter(e=>e[0]>=todayIso).slice(0,10);
 
  return (
   <>
@@ -165,12 +165,13 @@ export default function Settings(){
 
      <div className="card">
       <div className="h">🔔 {t('reminders')}</div>
+      <div className="sub" style={{marginBottom:8}}>{t('remNote')}</div>
       <div className="row" style={{alignItems:'center',marginBottom:10}}>
        <button className={'chip'+(rem.enabled?' on':'')} onClick={rem.enabled?()=>setRem({enabled:false}):askNotif}>
         {rem.enabled?'✓ '+t('enableNotif'):t('enableNotif')}
        </button>
        {rem.enabled&&(
-        <button className="chip" onClick={()=>new Notification('✨ Jaap & Practice',{body:`${t('thisHour')}: ${s.target} rounds`})}>
+        <button className="chip" onClick={()=>notify('✨ Jaap & Practice',`${t('thisHour')}: ${s.target} rounds`)}>
          {t('testNotif')}
         </button>
        )}
@@ -200,9 +201,9 @@ export default function Settings(){
          <input className="in" style={{margin:0,width:72,flex:'none',padding:'6px 8px'}} type="number" min="1" value={m.beads||108} onChange={e=>upd(m.id,'beads',Math.max(1,+e.target.value||108))}/>
         </div>
         <div className="row">
-         <label className="chip" style={{flex:'none'}}>📷<input type="file" accept="image/*" hidden onChange={async e=>{const f=e.target.files[0];if(f)upd(m.id,'photo',await resizeImg(f))}}/></label>
+         <label aria-label="Upload photo" className="chip" style={{flex:'none'}}>📷<input type="file" accept="image/*" hidden onChange={async e=>{const f=e.target.files[0];if(f)upd(m.id,'photo',await resizeImg(f))}}/></label>
          {s.mantras.length>1&&(
-          <button className="chip" style={{flex:'none'}} onClick={()=>s.patch(st=>({mantras:st.mantras.filter(x=>x.id!==m.id),active:st.active===m.id?st.mantras.find(x=>x.id!==m.id).id:st.active}))}>🗑</button>
+          <button aria-label="Delete mantra" className="chip" style={{flex:'none'}} onClick={()=>s.patch(st=>({mantras:st.mantras.filter(x=>x.id!==m.id),active:st.active===m.id?st.mantras.find(x=>x.id!==m.id).id:st.active}))}>🗑</button>
          )}
         </div>
        </div>
@@ -228,7 +229,8 @@ export default function Settings(){
        </div>
        {showCal&&(
         <div style={{marginTop:10}}>
-         {upcomingEk.map(([dt,en,hi,pk,par])=>(
+         <div className="sub" style={{marginBottom:6}}>{t('ekNote')}</div>
+        {upcomingEk.map(([dt,en,hi,pk,par])=>(
           <div key={dt} style={{padding:'8px 0',borderTop:'1px solid var(--bd)',fontSize:13}}>
            <div><b>{dt}</b> · {isHi?hi:en} <span className="sub">({pk})</span></div>
            <div className="sub">{par}</div>
